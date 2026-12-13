@@ -4,7 +4,12 @@ import { usePathname } from 'next/navigation';
 import type { ReactNode } from 'react';
 import { useApp } from './Providers';
 
-const TABS = [{ href: '/sample', label: 'Sample' }, { href: '/tanks', label: 'Tanks' }, { href: '/records', label: 'Records' }];
+const TABS = [
+  { href: '/sample', label: 'Sample' },
+  { href: '/tanks', label: 'Tanks' },
+  { href: '/dips', label: 'Dips' },
+  { href: '/records', label: 'Records' },
+];
 
 export function Shell({ children }: { children: ReactNode }) {
   const { session, profile, pending, signOut } = useApp();
