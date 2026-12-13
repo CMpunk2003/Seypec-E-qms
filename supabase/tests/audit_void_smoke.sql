@@ -1,0 +1,23 @@
+-- Scratch-database test of migration 007 (void, sample IDs, audit chain, RLS). Needs a local Postgres with the auth/storage stubs; do not run on production.
+insert into auth.users (id,email) values ('00000000-0000-0000-0000-0000000000c1','op@t'),('00000000-0000-0000-0000-0000000000c2','qa@t');
+update profiles set role='qa_officer' where id='00000000-0000-0000-0000-0000000000c2';
+grant usage on schema public, auth, extensions to authenticated; grant all on all tables in schema public to authenticated; grant all on all sequences in schema public to authenticated; grant execute on all functions in schema public to authenticated;
+revoke insert, update, delete, truncate on audit_log from authenticated;
+set role authenticated; set request.uid='00000000-0000-0000-0000-0000000000c1';
+insert into qc_samples (tank_no,product,visual,product_temp_c,density_g_cm3,water_content) values (1,'MoGas','Bright and Clear',27,0.75,'Nil'),(1,'MoGas','Hazy',27,0.75,'Nil');
+select 'sample ids', string_agg(sample_id, ',' order by sample_id) from qc_samples;
+select 'void without reason fails' , (select 'ok') where true;
+do $$ begin perform void_sample((select id from qc_samples where visual='Hazy'), ' '); exception when others then raise notice 'void w/o reason: %', sqlerrm; end $$;
+select void_sample((select id from qc_samples where visual='Hazy'), 'wrong tank selected');
+select 'voided + NCR voided', (select count(*) from qc_samples where voided_at is not null), (select status from nonconformances limit 1);
+select 'tank1 status ignores voided', last_result, qc_status from v_tank_qc_status where tank_no=1;
+update qc_samples set comments='x' where visual='Hazy'; select 'operator direct update blocked (rows with x)', count(*) from qc_samples where comments='x';
+do $$ begin perform 1 from audit_log limit 1; end $$;
+select 'operator cannot read audit', count(*) from audit_log;
+set request.uid='00000000-0000-0000-0000-0000000000c2';
+select 'QA reads audit', count(*) from audit_log;
+select 'chain ok', * from verify_audit_chain();
+reset role;
+update audit_log set new_data = jsonb_set(new_data,'{product_temp_c}','99') where seq = 1;
+set role authenticated; set request.uid='00000000-0000-0000-0000-0000000000c2';
+select 'chain after tamper', * from verify_audit_chain();
